@@ -3,7 +3,9 @@ Description=DS-212j board daemon: DSM fan modes, LEDs and hibernation front pane
 After=local-fs.target
 
 [Service]
-ExecStart=/usr/sbin/ds212j-boardd
+# ds212j-leds (mdadm events) may send SIGUSR1 while Python is still starting, before the daemon
+# has its handler: start with the signal ignored (inherited across exec), or it would be killed
+ExecStart=/bin/sh -c 'trap "" USR1; exec /usr/sbin/ds212j-boardd'
 Restart=always
 RestartSec=10
 # the daemon locks its memory (mlockall) so it never pages in from the sleeping disks
