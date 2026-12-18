@@ -669,6 +669,32 @@ pressure.
 
 <!-- next steps are appended as they are done -->
 
+## Step 17 – Transmission, with a watched folder
+
+Debian's `transmission-daemon` (4.1) replaces DSM's Download Station. A `.torrent` file dropped
+in `/srv/media/torrent` (copyparty, WebDAV) starts at once and is renamed `.added`; the data goes
+to `/srv/media/Downloads`. Seeding stops at ratio 1.0.
+
+- [`settings-ds212j.json`](config/transmission/settings-ds212j.json): small cache and few peers
+  (240 MB of RAM), no download queue, web UI on port 9091 **without a password**, for
+  `192.168.1.*` only. Don't forward port 9091 on the router.
+- [`override.conf`](config/transmission/override.conf): the daemon runs in group `copyparty`, so
+  that both services can write to the shared folders.
+- The daemon rewrites `settings.json` when it stops: stop it before editing.
+
+```
+sudo apt update && sudo systemctl mask transmission-daemon
+sudo apt install --no-install-recommends transmission-daemon transmission-cli
+sudo install -d -m 2775 -o lepirlouit -g copyparty /srv/media/torrent /srv/media/Downloads
+sudo install -D -m 644 override.conf /etc/systemd/system/transmission-daemon.service.d/override.conf
+sudo python3 merge-settings.py /etc/transmission-daemon/settings.json settings-ds212j.json
+sudo systemctl unmask transmission-daemon
+sudo systemctl daemon-reload
+sudo systemctl enable --now transmission-daemon   # -> http://ds212j:9091/
+```
+
+An active torrent keeps the disks awake (step 14).
+
 ## Appendix – The device-tree changes explained
 
 The DS-212j [DT patch](patches/linux/0001-ARM-dts-kirkwood-ds212j-fix-RAM-SATA-HDD-power-and-LEDs.patch)
