@@ -528,6 +528,40 @@ Both are in <code>ds212j-support</code> 1.8 (<code>/usr/lib/udev/rules.d/70-ds21
 
 <!-- next steps are appended as they are done -->
 
+<span id="step-17--transmission-with-a-watched-folder"></span>
+== Step 17 – Transmission, with a watched folder ==
+
+Debian's <code>transmission-daemon</code> (4.1) replaces DSM's Download Station. A <code>.torrent</code> file dropped in <code>/srv/media/torrent</code> (copyparty, WebDAV) starts at once and is renamed <code>.added</code>; the data goes to <code>/srv/media/Downloads</code>. Seeding stops at ratio 1.0.
+
+* [https://github.com/lepirlouit/debian-synology-ds212j/blob/main/config/transmission/settings-ds212j.json <code>settings-ds212j.json</code>]: small cache and few peers (240 MB of RAM), no download queue, web UI on port 9091 '''without a password''', for <code>192.168.1.*</code> only. Don't forward port 9091 on the router.
+* [https://github.com/lepirlouit/debian-synology-ds212j/blob/main/config/transmission/override.conf <code>override.conf</code>]: the daemon runs in group <code>copyparty</code>, so that both services can write to the shared folders.
+* The daemon rewrites <code>settings.json</code> when it stops: stop it before editing.
+
+<pre>sudo apt update &amp;&amp; sudo systemctl mask transmission-daemon
+sudo apt install --no-install-recommends transmission-daemon transmission-cli
+sudo install -d -m 2775 -o lepirlouit -g copyparty /srv/media/torrent /srv/media/Downloads
+sudo install -D -m 644 override.conf /etc/systemd/system/transmission-daemon.service.d/override.conf
+sudo python3 merge-settings.py /etc/transmission-daemon/settings.json settings-ds212j.json
+sudo systemctl unmask transmission-daemon
+sudo systemctl daemon-reload
+sudo systemctl enable --now transmission-daemon   # -&gt; http://ds212j:9091/</pre>
+An active torrent keeps the disks awake (step 14).
+
+<span id="step-18--automatic-updates"></span>
+== Step 18 – Automatic updates ==
+
+The image only had the main Debian repository, so it never received security updates between two point releases. <code>trixie-security</code> and <code>trixie-updates</code> still support armel: add them, then let <code>unattended-upgrades</code> install what they publish.
+
+* [https://github.com/lepirlouit/debian-synology-ds212j/blob/main/config/apt/sources.list <code>sources.list</code>]: the two missing repositories.
+* [https://github.com/lepirlouit/debian-synology-ds212j/blob/main/config/apt/20auto-upgrades <code>20auto-upgrades</code>]: runs every night, in the 04:00 UTC maintenance window (step 14).
+* [https://github.com/lepirlouit/debian-synology-ds212j/blob/main/config/apt/52unattended-upgrades-ds212j <code>52unattended-upgrades-ds212j</code>]: adds <code>trixie-updates</code>, never reboots by itself, never removes a kernel.
+
+<pre>sudo install -m 644 sources.list /etc/apt/sources.list
+sudo install -m 644 20auto-upgrades 52unattended-upgrades-ds212j /etc/apt/apt.conf.d/
+sudo apt update &amp;&amp; sudo apt install --no-install-recommends unattended-upgrades
+sudo unattended-upgrade --dry-run -v    # takes several minutes on this CPU</pre>
+Not covered: the self-built kernel, U-Boot, <code>ds212j-support</code> and copyparty, which don't come from Debian. Log: <code>/var/log/unattended-upgrades/unattended-upgrades.log</code>.
+
 <span id="appendix--the-device-tree-changes-explained"></span>
 == Appendix – The device-tree changes explained ==
 
