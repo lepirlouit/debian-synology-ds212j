@@ -695,6 +695,28 @@ sudo systemctl enable --now transmission-daemon   # -> http://ds212j:9091/
 
 An active torrent keeps the disks awake (step 14).
 
+## Step 18 – Automatic updates
+
+The image only had the main Debian repository, so it never received security updates between two
+point releases. `trixie-security` and `trixie-updates` still support armel: add them, then let
+`unattended-upgrades` install what they publish.
+
+- [`sources.list`](config/apt/sources.list): the two missing repositories.
+- [`20auto-upgrades`](config/apt/20auto-upgrades): runs every night, in the 04:00 UTC maintenance
+  window (step 14).
+- [`52unattended-upgrades-ds212j`](config/apt/52unattended-upgrades-ds212j): adds
+  `trixie-updates`, never reboots by itself, never removes a kernel.
+
+```
+sudo install -m 644 sources.list /etc/apt/sources.list
+sudo install -m 644 20auto-upgrades 52unattended-upgrades-ds212j /etc/apt/apt.conf.d/
+sudo apt update && sudo apt install --no-install-recommends unattended-upgrades
+sudo unattended-upgrade --dry-run -v    # takes several minutes on this CPU
+```
+
+Not covered: the self-built kernel, U-Boot, `ds212j-support` and copyparty, which don't come from
+Debian. Log: `/var/log/unattended-upgrades/unattended-upgrades.log`.
+
 ## Appendix – The device-tree changes explained
 
 The DS-212j [DT patch](patches/linux/0001-ARM-dts-kirkwood-ds212j-fix-RAM-SATA-HDD-power-and-LEDs.patch)

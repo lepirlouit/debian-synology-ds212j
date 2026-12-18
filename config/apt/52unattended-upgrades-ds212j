@@ -1,0 +1,8 @@
+// Added to the Debian defaults (stable and stable-security) of 50unattended-upgrades
+Unattended-Upgrade::Origins-Pattern {
+	"origin=Debian,codename=${distro_codename}-updates";
+};
+// Never reboot alone: it would interrupt RAID checks, SMART tests and copies
+Unattended-Upgrade::Automatic-Reboot "false";
+// The kernel is self-built: never remove one automatically
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "false";
