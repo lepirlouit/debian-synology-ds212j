@@ -10,9 +10,11 @@ One resident process that never touches the disks while they sleep:
     the .py sources from disk).
 
 Fan (DSM 6.2.4 scemd.xml, /etc/default/ds212j-fan MODE=full|cool|quiet|low-power):
-  hottest internal disk temperature every 20 s -> DSM speed level -> GPIO 32-34 value via
-  gpio-fan pwm1; speed up at once, slow down after 6 polls in a row; fan stopped while the
-  disks hibernate (except "full"); shutdown at >= 61 C.
+  hottest internal disk temperature -> DSM speed level -> GPIO 32-34 value via gpio-fan
+  pwm1; speed up at once, slow down after 2 min of lower readings; fan stopped while the
+  disks hibernate (except "full"); shutdown at >= 61 C. The temperature is read every
+  TEMP_INTERVAL s (default 300), and at once when a disk wakes up, not every 20 s like
+  scemd: on these Seagate ST32000644NS each SMART read moves the heads ("clock-clock").
 LEDs:
   amber HDD = disk faulty in an md array or SMART failing; STATUS green = arrays healthy,
   orange blinking = degraded/missing; while both disks sleep only the POWER LED stays lit
@@ -32,8 +34,9 @@ import termios
 import threading
 import time
 
-PERIOD = 20                 # scemd period="20"
-SLOWDOWN_POLLS = 6          # scemd threshold="6"
+PERIOD = 20                 # scemd period="20": power state, LEDs, arrays (silent ioctls)
+TEMP_INTERVAL = 300         # SMART temperature read, seconds (/etc/default/ds212j-fan)
+SLOWDOWN_SECONDS = 120      # scemd threshold="6" x period="20"
 SHUTDOWN_TEMP = 61
 HEALTH_EVERY = 600          # SMART health check of awake disks, seconds
 
@@ -67,13 +70,25 @@ def read(path, default=""):
         return default
 
 
-def mode():
-    m = "low-power"
+def setting(name, default):
+    value = default
     for line in read("/etc/default/ds212j-fan").splitlines():
         line = line.strip()
-        if line.startswith("MODE="):
-            m = line[5:].strip().strip("'\"")
+        if line.startswith(name + "="):
+            value = line[len(name) + 1:].strip().strip("'\"")
+    return value
+
+
+def mode():
+    m = setting("MODE", "low-power")
     return m if m in TABLES or m == "full" else "low-power"
+
+
+def temp_interval():
+    try:
+        return max(PERIOD, int(setting("TEMP_INTERVAL", str(TEMP_INTERVAL))))
+    except ValueError:
+        return TEMP_INTERVAL
 
 
 def internal_disks():
@@ -230,14 +245,16 @@ def main():
     signal.signal(signal.SIGUSR1, lambda *_: wake.set())
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
-    fan_mode = mode()
-    log("starting, fan mode %s" % fan_mode)
+    fan_mode, interval = mode(), temp_interval()
+    slowdown_reads = max(1, -(-SLOWDOWN_SECONDS // interval))
+    log("starting, fan mode %s, temperature every %d s" % (fan_mode, interval))
     # warm-up while the disks are awake: subprocess/smartctl code paths
     for dev in internal_disks().values():
         temperature(dev)
 
     cur, lower_count, was_asleep, status_sent = None, 0, None, None
     smart_fault, last_health = {}, 0.0
+    temp_cache, last_temp, prev_sleeping = {}, None, {}
     while True:
         try:
             disks = internal_disks()
@@ -245,8 +262,17 @@ def main():
             all_asleep = bool(disks) and all(sleeping.values())
 
             # --- fan ---
-            temps = [t for bay, dev in disks.items() if not sleeping[bay]
-                     for t in [temperature(dev)] if t is not None]
+            now = time.monotonic()
+            woke = any(prev_sleeping.get(bay) and not sleeping[bay] for bay in disks)
+            fresh = not all_asleep and (last_temp is None or woke
+                                        or now - last_temp >= interval)
+            if fresh:
+                temp_cache = {bay: temperature(dev) for bay, dev in disks.items()
+                              if not sleeping[bay]}
+                last_temp = now
+            prev_sleeping = sleeping
+            temps = [t for bay, t in temp_cache.items()
+                     if t is not None and bay in disks and not sleeping[bay]]
             if all_asleep:
                 want = 7 if fan_mode == "full" else 0          # hibernation_speed="STOP"
             elif not temps:
@@ -268,12 +294,13 @@ def main():
                 board.fan_value(want)
                 cur, lower_count = want, 0
             elif want < cur:
-                lower_count += 1
-                if lower_count >= SLOWDOWN_POLLS or all_asleep:
+                if fresh:
+                    lower_count += 1
+                if lower_count >= slowdown_reads or all_asleep:
                     log("disks %s: fan level -> %d" % ("asleep" if all_asleep else "%dC" % max(temps), want))
                     board.fan_value(want)
                     cur, lower_count = want, 0
-            else:
+            elif fresh:
                 lower_count = 0
 
             # --- LEDs ---
@@ -284,8 +311,9 @@ def main():
                     log("disks awake")
                 board.sata_presence(not all_asleep)
                 board.lan_led(not all_asleep)
-            now = time.monotonic()
-            if not all_asleep and (now - last_health >= HEALTH_EVERY or wake.is_set()):
+            # with a temperature read, so the heads move once (SIGUSR1: at once)
+            if not all_asleep and ((fresh and now - last_health >= HEALTH_EVERY - PERIOD)
+                                   or wake.is_set()):
                 for bay, dev in disks.items():
                     if not sleeping[bay]:
                         smart_fault[dev] = smart_failing(dev)

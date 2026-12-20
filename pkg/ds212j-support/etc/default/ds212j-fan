@@ -6,3 +6,8 @@
 #   low-power  Low-power mode:  like quiet, and the fan stops while the disks are cold
 # After changing it: sudo systemctl restart ds212j-boardd
 MODE=low-power
+
+# Seconds between two disk temperature reads (and at once when a disk wakes up).
+# DSM reads every 20 s, but on these disks each SMART read is audible (the heads
+# move: "clock-clock"), so the default is 300. Minimum 20.
+TEMP_INTERVAL=300

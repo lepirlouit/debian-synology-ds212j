@@ -533,15 +533,21 @@ from the **disk temperatures**. Its tables come from the official firmware
 
 The speed levels are the 3-bit value on GPIO 32-34 (`FanStatusMappingType1()`: STOP 0,
 ULTRA_LOW 1, VERY_LOW 2, LOW 4, VERY_HIGH 6, ULTRA_HIGH 7). The DT lists all eight values in
-that order (see the appendix), and `ds212j-fan` reproduces scemd **exactly**:
+that order (see the appendix), and `ds212j-fan` reproduces scemd, with one difference:
 
-- It polls every 20 s, using the hottest internal disk (`smartctl -n standby -A`, which never
-  wakes a sleeping disk).
-- It speeds up at once and slows down only after 6 polls in a row (`threshold="6"`).
+- It uses the hottest internal disk (`smartctl -n standby -A`, which never wakes a sleeping
+  disk). scemd reads it every 20 s; here it is read every 5 min (`TEMP_INTERVAL=300`), and
+  at once when a disk wakes up. On these ST32000644NS each SMART read moves the heads: every
+  20 s the NAS went "clock-clock", and the noise stopped as soon as `ds212j-boardd` was
+  paused (`systemctl kill -s STOP`). The power state, LEDs and arrays are still checked
+  every 20 s, with ioctls that the disks don't hear.
+- It speeds up at once and slows down only after 2 min of lower readings (scemd:
+  `threshold="6"` polls of 20 s), so in practice at the next reading.
 - The fan stops while the disks hibernate.
 - It shuts the NAS down at 61 °C.
 
-The mode is set in `/etc/default/ds212j-fan` (`MODE=full|cool|quiet|low-power`).
+The mode is set in `/etc/default/ds212j-fan` (`MODE=full|cool|quiet|low-power`), as is the
+temperature interval (`TEMP_INTERVAL`, in seconds, minimum 20).
 Measured on this unit, level VERY_LOW (2) actually stops the fan. DSM does the same.
 
 ## Step 14 – Disk hibernation like DSM
@@ -673,7 +679,8 @@ pressure.
 
 Debian's `transmission-daemon` (4.1) replaces DSM's Download Station. A `.torrent` file dropped
 in `/srv/media/torrent` (copyparty, WebDAV) starts at once and is renamed `.added`; the data goes
-to `/srv/media/Downloads`. Seeding stops at ratio 1.0.
+to `/srv/media/Downloads`. Seeding stops at ratio 1.0, or after 30 minutes without activity, so
+that the disks can sleep.
 
 - [`settings-ds212j.json`](config/transmission/settings-ds212j.json): small cache and few peers
   (240 MB of RAM), no download queue, web UI on port 9091 **without a password**, for

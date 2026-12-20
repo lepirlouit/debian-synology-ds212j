@@ -425,14 +425,14 @@ DSM offers four fan modes: '''Full-speed''', '''Cool''', '''Quiet''' and '''Low-
 </fan_config>
 <!-- DUAL_MODE_LOW (Quiet): 0 ULTRA_LOW, 38 VERY_LOW, 46 LOW, 52 VERY_HIGH, 58 ULTRA_HIGH, 61 SHUTDOWN
      DUAL_MODE_LOW_STOP (Low-power): 0 STOP, 33 ULTRA_LOW, then like Quiet --></syntaxhighlight>
-The speed levels are the 3-bit value on GPIO 32-34 (<code>FanStatusMappingType1()</code>: STOP 0, ULTRA_LOW 1, VERY_LOW 2, LOW 4, VERY_HIGH 6, ULTRA_HIGH 7). The DT lists all eight values in that order (see the appendix), and <code>ds212j-fan</code> reproduces scemd '''exactly''':
+The speed levels are the 3-bit value on GPIO 32-34 (<code>FanStatusMappingType1()</code>: STOP 0, ULTRA_LOW 1, VERY_LOW 2, LOW 4, VERY_HIGH 6, ULTRA_HIGH 7). The DT lists all eight values in that order (see the appendix), and <code>ds212j-fan</code> reproduces scemd, with one difference:
 
-* It polls every 20 s, using the hottest internal disk (<code>smartctl -n standby -A</code>, which never wakes a sleeping disk).
-* It speeds up at once and slows down only after 6 polls in a row (<code>threshold=&quot;6&quot;</code>).
+* It uses the hottest internal disk (<code>smartctl -n standby -A</code>, which never wakes a sleeping disk). scemd reads it every 20 s; here it is read every 5 min (<code>TEMP_INTERVAL=300</code>), and at once when a disk wakes up. On these ST32000644NS each SMART read moves the heads: every 20 s the NAS went &quot;clock-clock&quot;, and the noise stopped as soon as <code>ds212j-boardd</code> was paused (<code>systemctl kill -s STOP</code>). The power state, LEDs and arrays are still checked every 20 s, with ioctls that the disks don't hear.
+* It speeds up at once and slows down only after 2 min of lower readings (scemd: <code>threshold=&quot;6&quot;</code> polls of 20 s), so in practice at the next reading.
 * The fan stops while the disks hibernate.
 * It shuts the NAS down at 61 °C.
 
-The mode is set in <code>/etc/default/ds212j-fan</code> (<code>MODE=full|cool|quiet|low-power</code>). Measured on this unit, level VERY_LOW (2) actually stops the fan. DSM does the same.
+The mode is set in <code>/etc/default/ds212j-fan</code> (<code>MODE=full|cool|quiet|low-power</code>), as is the temperature interval (<code>TEMP_INTERVAL</code>, in seconds, minimum 20). Measured on this unit, level VERY_LOW (2) actually stops the fan. DSM does the same.
 
 <span id="step-14--disk-hibernation-like-dsm"></span>
 == Step 14 – Disk hibernation like DSM ==
@@ -531,7 +531,7 @@ Both are in <code>ds212j-support</code> 1.8 (<code>/usr/lib/udev/rules.d/70-ds21
 <span id="step-17--transmission-with-a-watched-folder"></span>
 == Step 17 – Transmission, with a watched folder ==
 
-Debian's <code>transmission-daemon</code> (4.1) replaces DSM's Download Station. A <code>.torrent</code> file dropped in <code>/srv/media/torrent</code> (copyparty, WebDAV) starts at once and is renamed <code>.added</code>; the data goes to <code>/srv/media/Downloads</code>. Seeding stops at ratio 1.0.
+Debian's <code>transmission-daemon</code> (4.1) replaces DSM's Download Station. A <code>.torrent</code> file dropped in <code>/srv/media/torrent</code> (copyparty, WebDAV) starts at once and is renamed <code>.added</code>; the data goes to <code>/srv/media/Downloads</code>. Seeding stops at ratio 1.0, or after 30 minutes without activity, so that the disks can sleep.
 
 * [https://github.com/lepirlouit/debian-synology-ds212j/blob/main/config/transmission/settings-ds212j.json <code>settings-ds212j.json</code>]: small cache and few peers (240 MB of RAM), no download queue, web UI on port 9091 '''without a password''', for <code>192.168.1.*</code> only. Don't forward port 9091 on the router.
 * [https://github.com/lepirlouit/debian-synology-ds212j/blob/main/config/transmission/override.conf <code>override.conf</code>]: the daemon runs in group <code>copyparty</code>, so that both services can write to the shared folders.
