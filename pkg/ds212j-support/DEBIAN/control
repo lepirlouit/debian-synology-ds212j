@@ -1,5 +1,5 @@
 Package: ds212j-support
-Version: 1.19
+Version: 1.20
 Architecture: all
 Maintainer: lepirlouit <bdb@aloalto.com>
 Depends: mdadm, systemd, util-linux, smartmontools, hdparm, python3, ethtool, hd-idle
@@ -10,6 +10,7 @@ Description: Synology DS-212j board support (LEDs, buzzer) for Debian
  Debian with a mainline kernel:
   - power LED blinking while booting/shutting down, steady when up, and one
     beep when boot has finished (microcontroller on UART1);
+  - power button held for a few seconds: beep and clean shutdown;
   - STATUS LED green when all md arrays are healthy, blinking orange when one
     is degraded or missing;
   - amber HDD LEDs on when a disk is faulty in an md array or fails SMART;

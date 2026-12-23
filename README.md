@@ -467,6 +467,10 @@ orange-blink`, `ds212j-microp beep`…). The behaviour follows the DS212j hardwa
 - **STATUS:** green when all md arrays are healthy. Blinking orange when one is degraded or
   crashed, or when no array exists.
 
+- **Power button:** when it is held down for a few seconds, the microcontroller sends `0` on
+  the UART. `ds212j-boardd` listens for it, beeps to confirm the request and runs a clean
+  `systemctl poweroff`. Release the button at the beep.
+
 A oneshot systemd unit sends "power LED steady + beep + STATUS" when the system is up, and
 "power LED blinking" when it's stopped at shutdown. `ds212j-leds` updates STATUS and the amber
 HDD LEDs from mdadm's monitor (`PROGRAM` in `mdadm.conf`, on every RAID event) and from a

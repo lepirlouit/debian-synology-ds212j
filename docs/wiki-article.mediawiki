@@ -386,6 +386,7 @@ These are handled by the microcontroller on UART1 (<code>/dev/ttyS1</code>, 9600
 * '''POWER:''' blinks while booting (the microcontroller does this by itself from power-on) and while shutting down. It goes steady once the system is up.
 * '''Beep:''' one beep when boot has finished.
 * '''STATUS:''' green when all md arrays are healthy. Blinking orange when one is degraded or crashed, or when no array exists.
+* '''Power button:''' when it is held down for a few seconds, the microcontroller sends <code>0</code> on the UART. <code>ds212j-boardd</code> listens for it, beeps to confirm the request and runs a clean <code>systemctl poweroff</code>. Release the button at the beep.
 
 A oneshot systemd unit sends &quot;power LED steady + beep + STATUS&quot; when the system is up, and &quot;power LED blinking&quot; when it's stopped at shutdown. <code>ds212j-leds</code> updates STATUS and the amber HDD LEDs from mdadm's monitor (<code>PROGRAM</code> in <code>mdadm.conf</code>, on every RAID event) and from a 10-minute timer. It only talks to the microcontroller when the STATUS state changes.
 
